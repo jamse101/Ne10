@@ -77,6 +77,11 @@ if(DEFINED NE10_IOS_TARGET_ARCH)
     endif()
 endif()
 
+# CMake files in subdirectories need NE10_TARGET_ARCH
+if (NOT DEFINED NE10_TARGET_ARCH)
+   message(FATAL_ERROR "NE10_TARGET_ARCH not set!")
+endif()
+
 message("-- Target architecture: ${NE10_TARGET_ARCH}")
 
 if("${NE10_TARGET_ARCH}" STREQUAL "armv7")
