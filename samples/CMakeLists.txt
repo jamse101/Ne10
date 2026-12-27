@@ -25,7 +25,6 @@
 #  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
 
-# header
 include_directories (
     ${PROJECT_SOURCE_DIR}/inc
 )
@@ -33,19 +32,11 @@ include_directories (
 file(GLOB SAMPLE_SOURCE_FILES "${PROJECT_SOURCE_DIR}/samples/*.c")
 
 if(NE10_BUILD_SHARED)
-    add_executable(NE10_test_dynamic ${SAMPLE_SOURCE_FILES})
-    target_link_libraries (
-        NE10_test_dynamic
-        NE10_test
-        m
-    )
+    add_executable(NE10_sample_dynamic ${SAMPLE_SOURCE_FILES})
+    target_link_libraries (NE10_sample_dynamic NE10 m)
 endif()
 
 if(NE10_BUILD_STATIC)
-    add_executable(NE10_test_static ${SAMPLE_SOURCE_FILES})
-    target_link_libraries (
-        NE10_test_static
-        NE10
-        m
-    )
+    add_executable(NE10_sample_static ${SAMPLE_SOURCE_FILES})
+    target_link_libraries (NE10_sample_static NE10 m)
 endif()

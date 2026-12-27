@@ -31,7 +31,7 @@ include(../cmake/FunctionSwitch.cmake)
 if(NE10_ARM_HARD_FLOAT)
     add_definitions(-DNE10_ENABLE_HF)
 endif()
-# Define files.
+
 set(NE10_INIT_SRCS ${PROJECT_SOURCE_DIR}/modules/NE10_init.c)
 set(NE10_C_SRCS )
 set(NE10_INTRINSIC_SRCS )
@@ -39,48 +39,58 @@ set(NE10_NEON_SRCS )
 
 #Tell CMake these files need to go to the C compiler
 function(set_file_to_c files)
-  set(FLAGS
-    "-x assembler-with-cpp -mfpu=neon -Wa,-I${PROJECT_SOURCE_DIR}/inc -Wa,-I${PROJECT_SOURCE_DIR}/common -Wa,-I${PROJECT_SOURCE_DIR}/modules/math" )
-  foreach(file ${${files}})
-    set_property (SOURCE ${file} PROPERTY LANGUAGE C)
-    set_source_files_properties(
-      ${file} PROPERTIES COMPILE_FLAGS
-      ${FLAGS}
-      )
-  endforeach(file)
+  
+    set(FLAGS
+        "-x assembler-with-cpp -mfpu=neon -Wa,--noexecstack \
+        -Wa,-I${PROJECT_SOURCE_DIR}/inc -Wa,-I${PROJECT_SOURCE_DIR}/common \
+        -Wa,-I${PROJECT_SOURCE_DIR}/modules/math" )
+
+    foreach(file ${${files}})
+        set_property (SOURCE ${file} PROPERTY LANGUAGE C)
+        set_source_files_properties(
+            ${file} PROPERTIES COMPILE_FLAGS
+            ${FLAGS}
+            )
+    endforeach()
+
 endfunction()
 
 if(IOS_PLATFORM)
-  # because ios's ARM assembler(Clang) doesn't support GNU as(GAS)'s assembly
-  # well, we convert all GAS assembly to Clang assembly here.
-  function(convert_gas gas_files ios_files)
-    #message(STATUS "in convert_gas function:${${gas_files}}")
-    foreach(gas_file ${${gas_files}})
-      string(REGEX REPLACE
-        ".*\(NE10_.*\).neon.s"
-        "${NE10_BINARY_DIR}/modules/CMakeFiles/NE10.dir/\\1_ios.neon.s"
-        ios_file
-        ${gas_file})
-      list(APPEND ios_files_tmp ${ios_file})
 
-      #call a script to convert each assembly file in GAS to Clang
-      add_custom_command(
-        OUTPUT ${ios_file}
-        COMMAND ${NE10_SOURCE_DIR}/tools/gas2ios_convert.py
-        ${gas_file} ${ios_file}
-        DEPENDS ${gas_file}
-        )
+# because ios's ARM assembler(Clang) doesn't support GNU as(GAS)'s assembly
+# well, we convert all GAS assembly to Clang assembly here.
+    
+function(convert_gas gas_files ios_files)
+
+    foreach(gas_file ${${gas_files}})
+        string(REGEX REPLACE
+            ".*\(NE10_.*\).neon.s"
+            "${NE10_BINARY_DIR}/modules/CMakeFiles/NE10.dir/\\1_ios.neon.s"
+            ios_file
+            ${gas_file})
+
+        list(APPEND ios_files_tmp ${ios_file})
+
+        #call a script to convert each assembly file in GAS to Clang
+        add_custom_command(
+            OUTPUT ${ios_file}
+            COMMAND ${NE10_SOURCE_DIR}/tools/gas2ios_convert.py
+            ${gas_file} ${ios_file}
+            DEPENDS ${gas_file}
+            )
     endforeach()
 
     #return value by setting the variable to PARENT_SCOPE
     set(${ios_files} ${ios_files_tmp} PARENT_SCOPE)
-  endfunction()
+
+endfunction()
+
 endif(IOS_PLATFORM)
 
 if(NE10_ENABLE_MATH)
     #enable NE10_init_math
     add_definitions(-DNE10_ENABLE_MATH)
-    # Add math C files.
+
     set(NE10_MATH_C_SRCS
         ${PROJECT_SOURCE_DIR}/modules/math/NE10_abs.c
         ${PROJECT_SOURCE_DIR}/modules/math/NE10_addc.c
@@ -109,7 +119,6 @@ if(NE10_ENABLE_MATH)
         ${PROJECT_SOURCE_DIR}/modules/math/NE10_identitymat.c
     )
 
-    # Add math intrinsic NEON files.
     set(NE10_MATH_INTRINSIC_SRCS
         ${PROJECT_SOURCE_DIR}/modules/math/NE10_addc.neon.c
         ${PROJECT_SOURCE_DIR}/modules/math/NE10_divc.neon.c
@@ -122,11 +131,10 @@ if(NE10_ENABLE_MATH)
         ${PROJECT_SOURCE_DIR}/modules/math/NE10_submat.neon.c
     )
 
-    # Tell CMake these files need to be compiled with "-mfpu=neon"
     if("${NE10_TARGET_ARCH}" STREQUAL "armv7")
-      foreach(intrinsic_file ${NE10_MATH_INTRINSIC_SRCS})
-        set_source_files_properties(${intrinsic_file} PROPERTIES COMPILE_FLAGS "-mfpu=neon" )
-      endforeach(intrinsic_file)
+        foreach(intrinsic_file ${NE10_MATH_INTRINSIC_SRCS})
+            set_source_files_properties(${intrinsic_file} PROPERTIES COMPILE_FLAGS "-mfpu=neon" )
+        endforeach()
     endif()
 
     set(NE10_MATH_NEON_SRCS
@@ -147,39 +155,37 @@ if(NE10_ENABLE_MATH)
         ${PROJECT_SOURCE_DIR}/modules/math/NE10_transmat.neon.s
         ${PROJECT_SOURCE_DIR}/modules/math/NE10_identitymat.neon.s
     )
-if(IOS_PLATFORM)
-    convert_gas(NE10_MATH_NEON_SRCS NE10_MATH_IOS_NEON_SRCS)
-    #message(STATUS "convert_gas:${NE10_MATH_IOS_NEON_SRCS}")
-    set_file_to_c(NE10_MATH_IOS_NEON_SRCS)
-else(IOS_PLATFORM)
-    set_file_to_c(NE10_MATH_NEON_SRCS)
-endif(IOS_PLATFORM)
 
-    # Add math init files.
+    if(IOS_PLATFORM)
+        convert_gas(NE10_MATH_NEON_SRCS NE10_MATH_IOS_NEON_SRCS)
+        set_file_to_c(NE10_MATH_IOS_NEON_SRCS)
+    else()
+        set_file_to_c(NE10_MATH_NEON_SRCS)
+    endif()
+
     set(NE10_MATH_INIT_SRCS
-        ${PROJECT_SOURCE_DIR}/modules/math/NE10_init_math.c
-    )
+        ${PROJECT_SOURCE_DIR}/modules/math/NE10_init_math.c)
 
-    # Add math files
     set(NE10_INIT_SRCS ${NE10_INIT_SRCS} ${NE10_MATH_INIT_SRCS})
     set(NE10_C_SRCS ${NE10_C_SRCS} ${NE10_MATH_C_SRCS})
     set(NE10_INTRINSIC_SRCS ${NE10_INTRINSIC_SRCS} ${NE10_MATH_INTRINSIC_SRCS})
     if(IOS_PLATFORM)
         set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_MATH_IOS_NEON_SRCS})
-    else(IOS_PLATFORM)
+    else()
         set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_MATH_NEON_SRCS})
-    endif(IOS_PLATFORM)
+    endif()
 
 endif()
 
 if(NE10_ENABLE_DSP)
+    enable_language(CXX)
+
     #enable NE10_init_dsp
     add_definitions(-DNE10_ENABLE_DSP)
 
     set(NE10_DSP_INTRINSIC_SRCS )
     set(NE10_DSP_NEON_SRCS )
 
-    # Add dsp C files.
     set(NE10_DSP_C_SRCS
         ${PROJECT_SOURCE_DIR}/common/NE10_mask_table.c
         ${PROJECT_SOURCE_DIR}/modules/dsp/NE10_fft.c
@@ -198,7 +204,6 @@ if(NE10_ENABLE_DSP)
     if("${NE10_TARGET_ARCH}" STREQUAL "armv7")
         if(IOS_PLATFORM)
         else()
-            # Add dsp NEON files.
             set(NE10_DSP_NEON_SRCS
                 ${NE10_DSP_NEON_SRCS}
                 ${PROJECT_SOURCE_DIR}/modules/dsp/NE10_fir.neon.s
@@ -231,7 +236,6 @@ if(NE10_ENABLE_DSP)
             )
     endif()
 
-    # Add dsp intrinsic NEON files.
     set(NE10_DSP_INTRINSIC_SRCS
         ${NE10_DSP_INTRINSIC_SRCS}
         ${PROJECT_SOURCE_DIR}/modules/dsp/NE10_fft_generic_float32.neonintrinsic.cpp
@@ -241,33 +245,35 @@ if(NE10_ENABLE_DSP)
     if("${NE10_TARGET_ARCH}" STREQUAL "armv7")
         foreach(intrinsic_file ${NE10_DSP_INTRINSIC_SRCS})
             set_source_files_properties(${intrinsic_file} PROPERTIES COMPILE_FLAGS "-mfpu=neon" )
-        endforeach(intrinsic_file)
+        endforeach()
     endif()
 
-if(IOS_PLATFORM)
-    set_file_to_c(NE10_DSP_NEON_SRCS)
-else(IOS_PLATFORM)
-    set_file_to_c(NE10_DSP_NEON_SRCS)
-endif(IOS_PLATFORM)
-    # Add dsp init files.
+    if(IOS_PLATFORM)
+        convert_gas(NE10_DSP_NEON_SRCS NE10_DSP_IOS_NEON_SRCS)
+        set_file_to_c(NE10_DSP_IOS_NEON_SRCS)
+    else()
+        set_file_to_c(NE10_DSP_NEON_SRCS)
+    endif()
+
     set(NE10_DSP_INIT_SRCS
-        ${PROJECT_SOURCE_DIR}/modules/dsp/NE10_init_dsp.c
-    )
-    # Add dsp files
+        ${PROJECT_SOURCE_DIR}/modules/dsp/NE10_init_dsp.c)
+
     set(NE10_INIT_SRCS ${NE10_INIT_SRCS} ${NE10_DSP_INIT_SRCS})
     set(NE10_C_SRCS ${NE10_C_SRCS} ${NE10_DSP_C_SRCS})
     set(NE10_INTRINSIC_SRCS ${NE10_INTRINSIC_SRCS} ${NE10_DSP_INTRINSIC_SRCS})
+
     if(IOS_PLATFORM)
-      set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_DSP_IOS_NEON_SRCS})
-    else(IOS_PLATFORM)
-      set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_DSP_NEON_SRCS})
-    endif(IOS_PLATFORM)
+        set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_DSP_IOS_NEON_SRCS})
+    else()
+        set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_DSP_NEON_SRCS})
+    endif()
+
 endif()
 
 if(NE10_ENABLE_IMGPROC)
     #enable NE10_init_imgproc
     add_definitions(-DNE10_ENABLE_IMGPROC)
-    # Add image processing C files.
+
     set(NE10_IMGPROC_C_SRCS
         ${PROJECT_SOURCE_DIR}/common/NE10_mask_table.c
         ${PROJECT_SOURCE_DIR}/modules/imgproc/NE10_resize.c
@@ -276,89 +282,89 @@ if(NE10_ENABLE_IMGPROC)
     )
 
     if("${NE10_TARGET_ARCH}" STREQUAL "armv7")
-        # Add image processing NEON files.
         set(NE10_IMGPROC_NEON_SRCS
             ${PROJECT_SOURCE_DIR}/modules/imgproc/NE10_rotate.neon.s
             )
     endif()
-        # Add image intrinsic NEON files.
+
     set(NE10_IMGPROC_INTRINSIC_SRCS
         ${PROJECT_SOURCE_DIR}/modules/imgproc/NE10_resize.neon.c
         ${PROJECT_SOURCE_DIR}/modules/imgproc/NE10_boxfilter.neon.c
-    )
-    # Tell CMake these files need to be compiled with "-mfpu=neon"
+        )
+
     if("${NE10_TARGET_ARCH}" STREQUAL "armv7")
-      foreach(intrinsic_file ${NE10_IMGPROC_INTRINSIC_SRCS})
-        set_source_files_properties(${intrinsic_file} PROPERTIES COMPILE_FLAGS "-mfpu=neon" )
-      endforeach(intrinsic_file)
+        foreach(intrinsic_file ${NE10_IMGPROC_INTRINSIC_SRCS})
+            set_source_files_properties(${intrinsic_file} PROPERTIES COMPILE_FLAGS "-mfpu=neon" )
+        endforeach()
     endif()
-    # Add image processing init files.
+
     set(NE10_IMGPROC_INIT_SRCS
         ${PROJECT_SOURCE_DIR}/modules/imgproc/NE10_init_imgproc.c
-    )
+        )
 
-if(IOS_PLATFORM)
-    convert_gas(NE10_IMGPROC_NEON_SRCS NE10_IMGPROC_IOS_NEON_SRCS)
-    set_file_to_c(NE10_IMGPROC_IOS_NEON_SRCS)
-else(IOS_PLATFORM)
-    set_file_to_c(NE10_IMGPROC_NEON_SRCS)
-endif(IOS_PLATFORM)
-    # Add image processing files
+    if(IOS_PLATFORM)
+        convert_gas(NE10_IMGPROC_NEON_SRCS NE10_IMGPROC_IOS_NEON_SRCS)
+        set_file_to_c(NE10_IMGPROC_IOS_NEON_SRCS)
+    else()
+        set_file_to_c(NE10_IMGPROC_NEON_SRCS)
+    endif()
+
     set(NE10_INIT_SRCS ${NE10_INIT_SRCS} ${NE10_IMGPROC_INIT_SRCS})
     set(NE10_C_SRCS ${NE10_C_SRCS} ${NE10_IMGPROC_C_SRCS})
     set(NE10_INTRINSIC_SRCS ${NE10_INTRINSIC_SRCS} ${NE10_IMGPROC_INTRINSIC_SRCS})
     if(IOS_PLATFORM)
-      set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_IMGPROC_IOS_NEON_SRCS})
-    else(IOS_PLATFORM)
-      set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_IMGPROC_NEON_SRCS})
-    endif(IOS_PLATFORM)
-endif(NE10_ENABLE_IMGPROC)
+        set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_IMGPROC_IOS_NEON_SRCS})
+    else()
+        set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_IMGPROC_NEON_SRCS})
+    endif()
+
+endif()
 
 if(NE10_ENABLE_PHYSICS)
     #enable NE10_init_physics
     add_definitions(-DNE10_ENABLE_PHYSICS)
-    # Add physics C files.
     set(NE10_PHYSICS_C_SRCS
         ${PROJECT_SOURCE_DIR}/modules/physics/NE10_physics.c
     )
 
     if("${NE10_TARGET_ARCH}" STREQUAL "armv7")
-        # Add physics NEON files.
         set(NE10_PHYSICS_NEON_SRCS
             ${PROJECT_SOURCE_DIR}/modules/physics/NE10_physics.neon.s
             )
     endif()
-    # Add physics NEON files.
+
     set(NE10_PHYSICS_INTRINSIC_SRCS
         ${PROJECT_SOURCE_DIR}/modules/physics/NE10_physics.neon.c
     )
-    # Tell CMake these files need to be compiled with "-mfpu=neon"
+
     if("${NE10_TARGET_ARCH}" STREQUAL "armv7")
-      foreach(intrinsic_file ${NE10_PHYSICS_INTRINSIC_SRCS})
-        set_source_files_properties(${intrinsic_file} PROPERTIES COMPILE_FLAGS "-mfpu=neon" )
-      endforeach(intrinsic_file)
+        foreach(intrinsic_file ${NE10_PHYSICS_INTRINSIC_SRCS})
+            set_source_files_properties(${intrinsic_file} PROPERTIES COMPILE_FLAGS "-mfpu=neon" )
+        endforeach(intrinsic_file)
     endif()
-    # Add physics init files.
+
     set(NE10_PHYSICS_INIT_SRCS
         ${PROJECT_SOURCE_DIR}/modules/physics/NE10_init_physics.c
     )
 
-if(IOS_PLATFORM)
-    convert_gas(NE10_PHYSICS_NEON_SRCS NE10_PHYSICS_IOS_NEON_SRCS)
-    set_file_to_c(NE10_PHYSICS_IOS_NEON_SRCS)
-else(IOS_PLATFORM)
-    set_file_to_c(NE10_PHYSICS_NEON_SRCS)
-endif(IOS_PLATFORM)
-    # Add physics files
+    if(IOS_PLATFORM)
+        convert_gas(NE10_PHYSICS_NEON_SRCS NE10_PHYSICS_IOS_NEON_SRCS)
+        set_file_to_c(NE10_PHYSICS_IOS_NEON_SRCS)
+    else(IOS_PLATFORM)
+        set_file_to_c(NE10_PHYSICS_NEON_SRCS)
+    endif(IOS_PLATFORM)
+
     set(NE10_INIT_SRCS ${NE10_INIT_SRCS} ${NE10_PHYSICS_INIT_SRCS})
     set(NE10_C_SRCS ${NE10_C_SRCS} ${NE10_PHYSICS_C_SRCS})
     set(NE10_INTRINSIC_SRCS ${NE10_INTRINSIC_SRCS} ${NE10_PHYSICS_INTRINSIC_SRCS})
+
     if(IOS_PLATFORM)
-      set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_PHYSICS_IOS_NEON_SRCS})
+        set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_PHYSICS_IOS_NEON_SRCS})
     else(IOS_PLATFORM)
-      set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_PHYSICS_NEON_SRCS})
+        set(NE10_NEON_SRCS ${NE10_NEON_SRCS} ${NE10_PHYSICS_NEON_SRCS})
     endif(IOS_PLATFORM)
-endif(NE10_ENABLE_PHYSICS)
+
+endif()
 
 include_directories (
     ${PROJECT_SOURCE_DIR}/inc
@@ -366,6 +372,7 @@ include_directories (
 )
 
 if(NE10_BUILD_STATIC OR ANDROID_PLATFORM OR IOS_DEMO)
+
     add_library( NE10 STATIC
         ${NE10_C_SRCS}
         ${NE10_INTRINSIC_SRCS}
@@ -381,10 +388,11 @@ if(NE10_BUILD_STATIC OR ANDROID_PLATFORM OR IOS_DEMO)
         LINKER_LANGUAGE C
     )
 
-  if(IOS_DEMO)
-    install(TARGETS NE10
-      DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/../ios/NE10Demo/libs/)
-  endif(IOS_DEMO)
+    if(IOS_DEMO)
+        install(TARGETS NE10
+            DESTINATION ${CMAKE_CURRENT_SOURCE_DIR}/../ios/NE10Demo/libs/)
+    endif()
+
 endif()
 
 if(NE10_BUILD_SHARED)
@@ -396,28 +404,32 @@ if(NE10_BUILD_SHARED)
         ${NE10_INIT_SRCS}
     )
 
+    set_target_properties(NE10_shared PROPERTIES
+            OUTPUT_NAME "NE10"
+            CLEAN_DIRECT_OUTPUT 1
+            VERSION ${NE10_VERSION}
+            LINKER_LANGUAGE C
+    )
+
     target_link_libraries(NE10_shared m)
 
-    set_target_properties(NE10_shared PROPERTIES
-        OUTPUT_NAME "NE10"
-        CLEAN_DIRECT_OUTPUT 1
-        VERSION ${NE10_VERSION}
-        LINKER_LANGUAGE C
-    )
+    if(NE10_BUILD_UNIT_TEST)
 
-    add_library( NE10_test SHARED
-        ${NE10_C_SRCS}
-        ${NE10_INTRINSIC_SRCS}
-        ${NE10_NEON_SRCS}
-        ${NE10_INIT_SRCS}
-    )
+        add_library( NE10_test SHARED
+            ${NE10_C_SRCS}
+            ${NE10_INTRINSIC_SRCS}
+            ${NE10_NEON_SRCS}
+            ${NE10_INIT_SRCS}
+        )
 
-    set_target_properties(NE10_test PROPERTIES
-        OUTPUT_NAME "NE10_test"
-        CLEAN_DIRECT_OUTPUT 1
-        VERSION ${NE10_VERSION}
-    )
+        set_target_properties(NE10_test PROPERTIES
+            OUTPUT_NAME "NE10_test"
+            CLEAN_DIRECT_OUTPUT 1
+            VERSION ${NE10_VERSION}
+        )
 
-    target_link_libraries(NE10_test m)
+        target_link_libraries(NE10_test m)
+    
+    endif()
 
 endif()
